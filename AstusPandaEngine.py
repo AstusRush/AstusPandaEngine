@@ -176,7 +176,7 @@ class PandaWidget(QtWidgets.QWidget):
         # This works with Qt5 and Qt6 for all DPI scalings
         wp.setSize(round(self.width()*self.devicePixelRatioF())-round(self.width()*self.devicePixelRatioF())%4, round(self.height()*self.devicePixelRatioF())-round(self.height()*self.devicePixelRatioF())%4)
         wp.setOrigin(0,0)
-        base().win.requestProperties(wp)
+        if base().win: base().win.requestProperties(wp)
     
     def moveEvent(self, evt):
         wp = p3dc.WindowProperties()
@@ -185,7 +185,7 @@ class PandaWidget(QtWidgets.QWidget):
         #wp.setSize(self.width()-self.width()%4, self.height()-self.height()%4)
         # This works with Qt5 and Qt6 for all DPI scalings
         wp.setSize(round(self.width()*self.devicePixelRatioF())-round(self.width()*self.devicePixelRatioF())%4, round(self.height()*self.devicePixelRatioF())-round(self.height()*self.devicePixelRatioF())%4)
-        base().win.requestProperties(wp)
+        if base().win: base().win.requestProperties(wp)
 	
     def minimumSizeHint(self):
         return QtCore.QSize(400,300)
@@ -218,6 +218,14 @@ class APEPandaBase(ShowBase):
         self.taskMgr.add(self.focusUpdaterTask)
     
     def step(self):
+        if sys.platform == "darwin":
+            # macOS: Panda3D processes all Cocoa events itself in every frame.
+            # While a dialog is open it would steal the events of the dialog, so the game pauses during that time.
+            if QtWidgets.QApplication.activeModalWidget() is not None:
+                return
+            # Panda3D can not draw into a window that is not visible (e.g. while the application is closing)
+            if not self.MainWindow.isVisible():
+                return
         self.taskMgr.step()
     
     async def focusUpdaterTask(self, task):
@@ -366,6 +374,10 @@ def start(name = "APE Test", engine = APE, base = APEPandaBase, app = APEApp, wi
     _app.setMainWindow(_window)
     _window.setWindowTitle(name)
     _app.setApplicationName(name+"-App")
+    if sys.platform == "darwin":
+        # macOS: Panda3D can only attach to the Qt widget once its window is actually visible
+        _window.show()
+        _app.processEvents()
     _base.registerWindow(_window)
     if UseRenderPipeline:
         render_pipeline.create(_base)
@@ -453,7 +465,7 @@ class APELabWindow(AWWF):
         self.BalanceSizes = True
         self.setupUI()
         
-        if self.BalanceSizes: self.CentralSplitter.setSizes([int(App().screenAt(QtGui.QCursor().pos()).size().width()/2), int(App().screenAt(QtGui.QCursor().pos()).size().width()/2)])
+        if self.BalanceSizes: self.CentralSplitter.setSizes([int((App().screenAt(QtGui.QCursor().pos()) or App().primaryScreen()).size().width()/2), int((App().screenAt(QtGui.QCursor().pos()) or App().primaryScreen()).size().width()/2)])
     
     def setupUI(self):
         """
